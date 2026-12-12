@@ -290,3 +290,13 @@ func TestLoadTestCheckNoRequestIsNoop(t *testing.T) {
 		t.Errorf("expected default check on the implicit GET / request:\n%s", script)
 	}
 }
+
+func TestLoadTestDeleteUsesK6Del(t *testing.T) {
+	profile := NewLoadTest("cart").Target("http://127.0.0.1:8080").
+		Delete("/cart/1").
+		Request("DELETE", "/cart/2", nil, map[string]string{"X-Test-Case": "alpha"})
+	script := profile.ToK6Script()
+	if strings.Count(script, "http.del(") != 2 || strings.Contains(script, "http.delete(") || !strings.Contains(script, "'X-Test-Case': 'alpha'") || profile.ToPerfConfig().Script != script {
+		t.Errorf("DELETE lost in k6 export: %s", script)
+	}
+}

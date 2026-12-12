@@ -357,6 +357,9 @@ func (b *LoadTest) requestJS(req loadRequest) string {
 	}
 
 	method := strings.ToLower(req.method)
+	if method == "delete" {
+		method = "del" // k6/http exports del for the DELETE verb.
+	}
 	var sb strings.Builder
 	if req.body == nil {
 		if params != "" {
