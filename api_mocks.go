@@ -5,6 +5,7 @@ package mockarty
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -234,13 +235,68 @@ func (a *MockAPI) Restore(ctx context.Context, id string) error {
 // array. Old SDK sent the array and got 400 'mocks field must be an
 // array' (server tried to bind into a map and failed).
 func (a *MockAPI) BatchCreate(ctx context.Context, mocks []*Mock) error {
+	if len(mocks) == 0 {
+		return nil
+	}
+	if ctx == nil {
+		return fmt.Errorf("mockarty: context is required")
+	}
+	items := make([]Mock, len(mocks))
+	expected := make(map[string]int, len(mocks))
 	for i, m := range mocks {
-		if m.Namespace == "" && a.client.namespace != "" {
-			mocks[i].Namespace = a.client.namespace
+		if m == nil {
+			return fmt.Errorf("mockarty: missing mock at index %d", i)
+		}
+		items[i] = *m
+		if items[i].Namespace == "" {
+			items[i].Namespace = a.client.namespace
+		}
+		if m.ID != "" {
+			expected[m.ID]++
 		}
 	}
-	body := map[string]any{"mocks": mocks}
-	return a.client.do(ctx, "POST", "/api/v1/mocks/batch", body, nil)
+	// A dropped reply can follow a committed write. The caller can reconcile
+	// the list before deciding which items still need to be sent.
+	ctx = context.WithValue(ctx, nonReplayableRequestKey{}, true)
+	data, err := a.client.doJSON(ctx, "POST", "/api/v1/mocks/batch", map[string]any{"mocks": items})
+	if err != nil {
+		return err
+	}
+	var saved struct {
+		Success *bool             `json:"success"`
+		Created int               `json:"created"`
+		IDs     json.RawMessage   `json:"createdIds"`
+		Skipped int               `json:"skipped"`
+		Missing []json.RawMessage `json:"skippedMocks"`
+		Errors  []string          `json:"errors"`
+	}
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return fmt.Errorf("mockarty: decode mock batch receipt: %w", err)
+	}
+	if (saved.Success != nil && !*saved.Success) || saved.Created != len(items) || saved.Skipped != 0 || len(saved.Missing) != 0 || len(saved.Errors) != 0 {
+		return fmt.Errorf("mockarty: incomplete mock batch (%d of %d created), verify saved IDs before retrying", saved.Created, len(items))
+	}
+	if saved.IDs == nil {
+		return nil
+	} // Older servers only returned the count.
+	var ids []string
+	if err := json.Unmarshal(saved.IDs, &ids); err != nil || len(ids) != len(items) {
+		return fmt.Errorf("mockarty: incomplete mock batch IDs")
+	}
+	for _, id := range ids {
+		if id == "" {
+			return fmt.Errorf("mockarty: empty mock batch ID")
+		}
+		if expected[id] == 1 {
+			delete(expected, id)
+		} else if expected[id] > 0 {
+			expected[id]--
+		}
+	}
+	if len(expected) != 0 {
+		return fmt.Errorf("mockarty: unexpected mock batch IDs")
+	}
+	return nil
 }
 
 // BatchDelete soft-deletes multiple mocks by their IDs.

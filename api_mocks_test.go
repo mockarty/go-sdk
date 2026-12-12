@@ -404,7 +404,7 @@ func TestMockAPI_BatchCreate(t *testing.T) {
 		"POST /api/v1/mocks/batch": func(w http.ResponseWriter, r *http.Request) {
 			body, _ := io.ReadAll(r.Body)
 			_ = json.Unmarshal(body, &gotBody)
-			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, `{"created":3,"createdIds":["batch-1","batch-2","batch-3"]}`)
 		},
 	})
 
