@@ -29,13 +29,15 @@ var (
 
 // APIError represents a structured error returned by the Mockarty API.
 //
-// The server emits a uniform JSON envelope for every error:
+// The server emits one of two JSON envelopes for an error:
 //
 //	{"error": "human message", "code": "not_found", "request_id": "..."}
+//	{"error": {"code": "approval_requires_human", "message": "...", ...}}
 //
-// Both RequestID and Code are guaranteed to be populated on 4xx/5xx responses
-// from a current Mockarty server. When talking to an older server that only
-// sent {"error": "..."} the Code and RequestID may be empty.
+// The nested shape is used by approval gates (for example a mission approve
+// call refused to an API key). Both shapes populate Message, Code and
+// RequestID; StatusCode is always the HTTP status. When talking to an older
+// server that only sent {"error": "..."} the Code and RequestID may be empty.
 type APIError struct {
 	// StatusCode is the HTTP status code returned by the server.
 	StatusCode int `json:"statusCode"`

@@ -57,7 +57,7 @@ type Client struct {
 
 	// Sub-API singletons, all eagerly initialized in NewClient.
 	mockAPI                 *MockAPI
-	deviceMeshAPI *DeviceMeshAPI
+	deviceMeshAPI           *DeviceMeshAPI
 	namespaceAPI            *NamespaceAPI
 	storeAPI                *StoreAPI
 	collectionAPI           *CollectionAPI
@@ -244,7 +244,6 @@ func (c *Client) Connections() *ConnectionAuthorityAPI { return c.connectionAuth
 
 // CloudWebhooks returns the curated Cloud webhook lifecycle API.
 func (c *Client) CloudWebhooks() *CloudWebhooksAPI { return c.cloudWebhooksAPI }
-
 
 // CloudSpaces returns the explicit Space collaboration API.
 func (c *Client) CloudSpaces() *CloudSpacesAPI { return c.cloudSpacesAPI }
@@ -585,23 +584,24 @@ func (c *Client) doRawCT(ctx context.Context, method, path string, body any, con
 		}
 		apiErr.OperationID, apiErr.CaptureID, apiErr.State = commentCaptureMetadata(errBody, resp.StatusCode)
 
-		// Parse the server's uniform error envelope:
-		//   {"error": "...", "code": "...", "request_id": "..."}
+		// Parse the server's error envelope. Two shapes are emitted:
+		//   flat:   {"error": "...", "code": "...", "request_id": "..."}
+		//   nested: {"error": {"code": "approval_requires_human", "message": "...", ...}}
 		// `message` is accepted as a legacy fallback for very old servers.
+		// The nested shape is answered by approval gates; reading "error" as a
+		// string only made json.Unmarshal fail and lost both code and message.
 		var errResp struct {
-			Error     string `json:"error"`
-			Message   string `json:"message"`
-			Code      string `json:"code"`
-			RequestID string `json:"request_id"`
-			Reason    any    `json:"reason"`
-			RunID     any    `json:"runId"`
+			Error     json.RawMessage `json:"error"`
+			Message   string          `json:"message"`
+			Code      string          `json:"code"`
+			RequestID string          `json:"request_id"`
+			Reason    any             `json:"reason"`
+			RunID     any             `json:"runId"`
 		}
 		if json.Unmarshal(errBody, &errResp) == nil {
 			apiErr.Reason, _ = errResp.Reason.(string)
 			apiErr.RunID, _ = errResp.RunID.(string)
-			if errResp.Error != "" {
-				apiErr.Message = errResp.Error
-			} else if errResp.Message != "" {
+			if errResp.Message != "" {
 				apiErr.Message = errResp.Message
 			}
 			if errResp.Code != "" {
@@ -612,6 +612,38 @@ func (c *Client) doRawCT(ctx context.Context, method, path string, body any, con
 			// source in the new envelope.
 			if errResp.RequestID != "" {
 				apiErr.RequestID = errResp.RequestID
+			}
+			if len(errResp.Error) > 0 {
+				var flat string
+				var nested struct {
+					Code      string `json:"code"`
+					Message   string `json:"message"`
+					RequestID string `json:"request_id"`
+					Reason    any    `json:"reason"`
+					RunID     any    `json:"runId"`
+				}
+				switch {
+				case json.Unmarshal(errResp.Error, &flat) == nil:
+					if flat != "" {
+						apiErr.Message = flat
+					}
+				case json.Unmarshal(errResp.Error, &nested) == nil:
+					if nested.Message != "" {
+						apiErr.Message = nested.Message
+					}
+					if nested.Code != "" {
+						apiErr.Code = nested.Code
+					}
+					if nested.RequestID != "" {
+						apiErr.RequestID = nested.RequestID
+					}
+					if nested.Reason != nil {
+						apiErr.Reason, _ = nested.Reason.(string)
+					}
+					if nested.RunID != nil {
+						apiErr.RunID, _ = nested.RunID.(string)
+					}
+				}
 			}
 		}
 		if apiErr.Message == "" {

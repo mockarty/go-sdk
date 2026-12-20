@@ -254,6 +254,14 @@ func (a *CoderDeliveryAPI) GetMission(ctx context.Context, missionID string) (*C
 	return &out, err
 }
 
+// ApproveMission records an approval decision for a coder delivery mission.
+//
+// The server's approval gate is a person's decision: a client authenticating
+// with an API key is a programmatic credential and always receives HTTP 403
+// with code "approval_requires_human" — nothing is read, reserved or changed.
+// The method itself is unchanged for human sessions; an API-key caller should
+// surface the returned *APIError's Code and Message to the operator so a person
+// can decide in the UI.
 func (a *CoderDeliveryAPI) ApproveMission(ctx context.Context, missionID string, approve bool) (*CoderMission, error) {
 	if strings.TrimSpace(missionID) == "" {
 		return nil, fmt.Errorf("mockarty: coder mission id is required")
