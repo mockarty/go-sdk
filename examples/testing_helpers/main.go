@@ -97,14 +97,14 @@ func TestOrderWorkflow(t *testing.T) {
         mockarty.WithNamespace("test-orders"),
     )
 
-    // SetupNamespaceT creates the namespace and registers a cleanup
-    // function that deletes ALL mocks in the namespace when the test ends.
-    // This ensures complete isolation between test runs.
+    // This needs permission to create namespaces. SetupNamespaceT does
+    // not delete anything. CreateMockT tracks each test mock separately.
     client.SetupNamespaceT(t, "test-orders")
 
-    // Create multiple mocks in this namespace — all will be cleaned up
+    // Keep mock IDs unique across overlapping test runs.
+    suffix := uuid.NewString() // github.com/google/uuid
     client.CreateMockT(t, &mockarty.Mock{
-        ID:        "create-order",
+        ID:        "create-order-" + suffix,
         Namespace: "test-orders",
         HTTP: &mockarty.HttpRequestContext{
             Route:      "/api/orders",
@@ -117,7 +117,7 @@ func TestOrderWorkflow(t *testing.T) {
     })
 
     client.CreateMockT(t, &mockarty.Mock{
-        ID:        "get-order",
+        ID:        "get-order-" + suffix,
         Namespace: "test-orders",
         HTTP: &mockarty.HttpRequestContext{
             Route:      "/api/orders/:id",
@@ -130,7 +130,7 @@ func TestOrderWorkflow(t *testing.T) {
     })
 
     // Run your integration tests...
-    // All mocks are cleaned up automatically.
+    // Only these two mocks are cleaned up automatically.
 }
 
 `)

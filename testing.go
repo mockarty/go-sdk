@@ -5,6 +5,7 @@ package mockarty
 
 import (
 	"context"
+	"errors"
 	"testing"
 )
 
@@ -19,35 +20,30 @@ func (c *Client) CreateMockT(t *testing.T, mock *Mock) *Mock {
 		t.Fatalf("mockarty: create mock: %v", err)
 	}
 
+	// Snapshot the returned ID. Callers may edit the mock for their next
+	// request; that must never redirect cleanup to someone else's record.
+	id := resp.Mock.ID
+	if id == "" || (mock.ID != "" && id != mock.ID) {
+		t.Fatalf("mockarty: create mock: server did not confirm the requested mock ID")
+	}
 	t.Cleanup(func() {
-		_ = c.Mocks().Delete(context.Background(), resp.Mock.ID)
+		if err := c.Mocks().Delete(context.Background(), id); err != nil && !errors.Is(err, ErrNotFound) {
+			t.Errorf("mockarty: delete test mock: %v", err)
+		}
 	})
 
 	return &resp.Mock
 }
 
-// SetupNamespaceT creates a namespace (if it doesn't already exist) and
-// registers a cleanup function that removes all mocks in the namespace
-// when the test completes.
+// SetupNamespaceT requests the namespace, accepting a conflict when it
+// already exists. It never deletes mocks: even a new namespace can be shared
+// by concurrent tests. CreateMockT and MustCreateMock register cleanup for
+// their individual mocks. Give each test a unique mock ID.
 func (c *Client) SetupNamespaceT(t *testing.T, namespace string) {
 	t.Helper()
-
-	// Create namespace; ignore error if it already exists.
-	_ = c.Namespaces().Create(context.Background(), namespace)
-
-	t.Cleanup(func() {
-		// List all mocks in the namespace and delete them.
-		list, err := c.Mocks().List(context.Background(), &ListMocksOptions{
-			Namespace: namespace,
-			Limit:     1000,
-		})
-		if err != nil {
-			return
-		}
-		for _, m := range list.Items {
-			_ = c.Mocks().Delete(context.Background(), m.ID)
-		}
-	})
+	if err := c.Namespaces().Create(t.Context(), namespace); err != nil && !errors.Is(err, ErrConflict) {
+		t.Fatalf("mockarty: create namespace: %v", err)
+	}
 }
 
 // MustCreateMock is a convenience that creates a mock from a builder,

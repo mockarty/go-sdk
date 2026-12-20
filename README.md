@@ -312,14 +312,16 @@ protocol, options, classification rules, troubleshooting):
 ```go
 func TestUserAPI(t *testing.T) {
     client := mockarty.NewClient("http://localhost:5770",
-        mockarty.WithAPIKey("mk_test_key"),
+        mockarty.WithAPIKey(os.Getenv("MOCKARTY_API_KEY")),
+        mockarty.WithNamespace("test-ns"),
     )
 
-    // Auto-cleanup on test end
+    // Use a dedicated Space. SetupNamespaceT needs permission to create it.
+    // Only CreateMockT tracks the mock ID and removes that mock on cleanup.
     client.SetupNamespaceT(t, "test-ns")
-
+    id := "test-" + uuid.NewString() // github.com/google/uuid
     mock := client.CreateMockT(t, mockarty.NewMockBuilder().
-        ID("test-user-get").
+        ID(id).
         Namespace("test-ns").
         HTTP(func(h *mockarty.HTTPBuilder) {
             h.Route("/api/users/1").Method("GET")
