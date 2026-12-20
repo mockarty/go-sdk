@@ -44,7 +44,7 @@ func main() {
 		fmt.Printf("Validation result:\n")
 		fmt.Printf("  ID: %s\n", validationResult.ID)
 		fmt.Printf("  Status: %s\n", validationResult.Status)
-		fmt.Printf("  Violations: %d\n", validationResult.Violations)
+		fmt.Printf("  Violations: %d\n", len(validationResult.Violations))
 
 		if len(validationResult.Details) > 0 {
 			fmt.Println("  Violation details:")
@@ -298,7 +298,7 @@ func main() {
 		fmt.Printf("Verify provider returned: %v\n", err)
 	} else {
 		fmt.Printf("Provider verification: status=%s, violations=%d\n",
-			providerResult.Status, providerResult.Violations)
+			providerResult.Status, len(providerResult.Violations))
 	}
 
 	// -----------------------------------------------------------------------
@@ -318,7 +318,7 @@ func main() {
 			validatedAt = time.Unix(r.ValidatedAt, 0).Format(time.RFC3339)
 		}
 		fmt.Printf("  - id=%s, config=%s, status=%s, violations=%d, at=%s\n",
-			r.ID, r.ConfigID, r.Status, r.Violations, validatedAt)
+			r.ID, r.ConfigID, r.Status, len(r.Violations), validatedAt)
 	}
 
 	// -----------------------------------------------------------------------
