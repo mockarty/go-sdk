@@ -130,12 +130,7 @@ func TestSaveMockResponse_NewIsFalse(t *testing.T) {
 	}
 }
 
-// TestMockListResponse_DecodesCanonicalWireShape proves the SDK decodes
-// the actual admin-node wire shape — `mocks` (not `items`) and `count`
-// (not `total`). Surfaced 2026-05-17 alongside the SaveMockResponse fix
-// by a sibling-instance hunt: Mocks.List() had been silently returning
-// empty slices because the SDK was binding `items`/`total` which the
-// server never emits.
+// Existing servers without a total field must still populate Total.
 func TestMockListResponse_DecodesCanonicalWireShape(t *testing.T) {
 	payload := []byte(`{
 		"count": 2,
@@ -193,5 +188,24 @@ func TestMockListResponse_EmptyResultStillDecodes(t *testing.T) {
 	}
 	if got.Count != 0 || len(got.Items) != 0 {
 		t.Errorf("Count=%d len(Items)=%d; want 0", got.Count, len(got.Items))
+	}
+}
+
+func TestMockListResponseKeepsFilteredTotalAcrossPages(t *testing.T) {
+	for _, tc := range []struct {
+		body         string
+		count, total int
+	}{
+		{`{"mocks":[{"id":"one"}],"count":1,"total":7,"limit":1}`, 1, 7},
+		{`{"mocks":[],"count":0,"total":7,"limit":1,"offset":7}`, 0, 7},
+		{`{"items":[{"id":"one"}],"total":7}`, 7, 7},
+	} {
+		var page MockListResponse
+		if err := json.Unmarshal([]byte(tc.body), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.Count != tc.count || page.Total != tc.total {
+			t.Errorf("%s: count=%d, total=%d", tc.body, page.Count, page.Total)
+		}
 	}
 }

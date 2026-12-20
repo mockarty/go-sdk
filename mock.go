@@ -577,39 +577,26 @@ func (s *SaveMockResponse) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// MockListResponse is the response from listing mocks.
-//
-// Wire shape (admin node, GET /api/v1/mocks):
-//
-//	{"mocks":[...], "count":N, "limit":N, "message":"..."}
-//
-// The legacy field names (`items` / `total`) were never emitted by the
-// server — they were carried over from an internal draft. SDKs binding
-// to the old names silently received empty slices on every call (the
-// drift would surface as `len(resp.Items) == 0` even when mocks
-// existed). Re-bound to the canonical wire names; legacy keys still
-// accepted via UnmarshalJSON for forward-compat with downgraded
-// servers. Surfaced 2026-05-17 by the same bug-pattern hunt that
-// caught SaveMockResponse.isNew.
+// MockListResponse is the response from listing mocks. Count is the size
+// of the current page. Total includes all matching mocks before pagination.
 type MockListResponse struct {
 	Items   []Mock `json:"mocks"`
 	Message string `json:"message,omitempty"`
 	Count   int    `json:"count"`
 	Limit   int    `json:"limit,omitempty"`
-	// Total is a deprecated alias for Count — populated by
-	// UnmarshalJSON so legacy callers don't break.
+	// Total falls back to Count for servers that omit total.
 	Total int `json:"-"`
 }
 
-// UnmarshalJSON accepts both the canonical {mocks, count} shape and the
-// legacy {items, total} shape so a downgraded admin server still
-// decodes correctly. Total is mirrored to Count after either path.
+// UnmarshalJSON also accepts older {items, total} and {mocks, count}
+// envelopes. A zero count on an empty page is distinct from an absent count.
 func (r *MockListResponse) UnmarshalJSON(data []byte) error {
 	type alias MockListResponse
 	var aux struct {
 		alias
 		LegacyItems *[]Mock `json:"items,omitempty"`
-		LegacyTotal *int    `json:"total,omitempty"`
+		PageCount   *int    `json:"count"`
+		Total       *int    `json:"total"`
 	}
 	if err := json.Unmarshal(data, &aux); err != nil {
 		return err
@@ -618,10 +605,15 @@ func (r *MockListResponse) UnmarshalJSON(data []byte) error {
 	if len(r.Items) == 0 && aux.LegacyItems != nil {
 		r.Items = *aux.LegacyItems
 	}
-	if r.Count == 0 && aux.LegacyTotal != nil {
-		r.Count = *aux.LegacyTotal
+	if aux.PageCount != nil {
+		r.Count = *aux.PageCount
+	} else if aux.Total != nil {
+		r.Count = *aux.Total
 	}
 	r.Total = r.Count
+	if aux.Total != nil {
+		r.Total = *aux.Total
+	}
 	return nil
 }
 
