@@ -20,10 +20,28 @@ const (
 	defaultNamespace = "sandbox"
 	defaultTimeout   = 30 * time.Second
 	headerAPIKey     = "X-API-Key"
+	headerNamespace  = "X-Mockarty-Namespace"
 	headerRequestID  = "X-Request-Id"
 )
 
 type requestHeadersContextKey struct{}
+
+// requestNamespaceContextKey carries a one-call override of the namespace sent
+// in the X-Mockarty-Namespace request header. Used when the payload itself
+// names the target namespace (e.g. a Collection with an explicit Namespace)
+// so the request namespace the server validates against agrees with the body.
+type requestNamespaceContextKey struct{}
+
+func withRequestNamespace(ctx context.Context, ns string) context.Context {
+	if ctx == nil {
+		return ctx
+	}
+	ns = strings.TrimSpace(ns)
+	if ns == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, requestNamespaceContextKey{}, ns)
+}
 
 func withRequestHeaders(ctx context.Context, headers map[string]string) context.Context {
 	return context.WithValue(ctx, requestHeadersContextKey{}, headers)
@@ -557,6 +575,22 @@ func (c *Client) doRawCT(ctx context.Context, method, path string, body any, con
 
 		if c.apiKey != "" && !suppressAPIKey {
 			req.Header.Set(headerAPIKey, c.apiKey)
+		}
+
+		// Send the client's namespace as the request namespace the server
+		// resolves (requestNamespace / nsresolve both read this header). A
+		// body namespace that disagrees with the request namespace is
+		// rejected by handlers like createCollection and by-ID calls scope
+		// their lookup to the request namespace — without this the configured
+		// WithNamespace was invisible to the server outside a few body fields.
+		if req.Header.Get(headerNamespace) == "" {
+			ns := c.namespace
+			if override, ok := ctx.Value(requestNamespaceContextKey{}).(string); ok && override != "" {
+				ns = override
+			}
+			if ns != "" {
+				req.Header.Set(headerNamespace, ns)
+			}
 		}
 
 		resp, err := c.httpClient.Do(req)

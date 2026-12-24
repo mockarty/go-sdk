@@ -134,7 +134,7 @@ func (a *CollectionAPI) Create(ctx context.Context, col *Collection) (*Collectio
 		col.Namespace = a.client.namespace
 	}
 	var result Collection
-	if err := a.client.do(ctx, "POST", "/api/v1/api-tester/collections", col, &result); err != nil {
+	if err := a.client.do(withRequestNamespace(ctx, col.Namespace), "POST", "/api/v1/api-tester/collections", col, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
@@ -143,7 +143,7 @@ func (a *CollectionAPI) Create(ctx context.Context, col *Collection) (*Collectio
 // Update updates an existing collection by ID.
 func (a *CollectionAPI) Update(ctx context.Context, id string, col *Collection) (*Collection, error) {
 	var result Collection
-	if err := a.client.do(ctx, "PUT", "/api/v1/api-tester/collections/"+url.PathEscape(id), col, &result); err != nil {
+	if err := a.client.do(withRequestNamespace(ctx, col.Namespace), "PUT", "/api/v1/api-tester/collections/"+url.PathEscape(id), col, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
