@@ -179,6 +179,10 @@ func (a *MockAPI) ListPluginProtocols(ctx context.Context, namespace string) (*P
 }
 
 // Update updates a mock by ID. The mock.ID field is used if id is empty.
+//
+// This is a full replacement (POST with the same ID). Use Update — not
+// Patch — to change the response, conditions, or any field other than tags:
+// the admin's PATCH handler binds only {"tags": [...]} and ignores the rest.
 func (a *MockAPI) Update(ctx context.Context, id string, mock *Mock) (*Mock, error) {
 	if id != "" {
 		mock.ID = id
@@ -414,6 +418,13 @@ func (a *MockAPI) RestoreVersion(ctx context.Context, id, version string) error 
 }
 
 // Patch partially updates a mock by ID.
+//
+// Only "tags" is applied: the admin's PATCH endpoint binds the
+// {"tags": [...]} request shape and ignores every other field. A patch that
+// carries only "response" (e.g. a new statusCode) is answered with HTTP 200
+// {"message": "No updates applied", "mock": {...}} and the unchanged mock is
+// returned — the edit is not silently applied. Use Update for a full
+// replacement.
 func (a *MockAPI) Patch(ctx context.Context, id string, patch map[string]any) (*Mock, error) {
 	var resp SaveMockResponse
 	if err := a.client.do(ctx, "PATCH", "/api/v1/mocks/"+url.PathEscape(id), patch, &resp); err != nil {

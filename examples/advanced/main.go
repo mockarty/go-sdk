@@ -517,18 +517,19 @@ func main() {
 	}
 
 	// -----------------------------------------------------------------------
-	// 12. Partial update (patch)
+	// 12. Partial update (patch) — the server applies tags only
 	// -----------------------------------------------------------------------
 	fmt.Println("\n--- Partial Update (Patch) ---")
 
+	// PATCH binds {"tags": [...]} and ignores every other field; sending only
+	// "response" answers 200 "No updates applied". Use Update for that.
 	patched, err := client.Mocks().Patch(ctx, "prefixed-api", map[string]any{
-		"tags":     []string{"payment", "v2", "patched"},
-		"priority": 10,
+		"tags": []string{"payment", "v2", "patched"},
 	})
 	if err != nil {
 		fmt.Printf("Patch returned: %v\n", err)
 	} else {
-		fmt.Printf("Patched mock: tags=%v, priority=%d\n", patched.Tags, patched.Priority)
+		fmt.Printf("Patched mock: tags=%v\n", patched.Tags)
 	}
 
 	fmt.Println("\nAll advanced examples created successfully!")

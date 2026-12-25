@@ -93,6 +93,12 @@ list, err := client.Mocks().List(ctx, &mockarty.ListMocksOptions{
     Limit:     20,
 })
 updated, err := client.Mocks().Update(ctx, "mock-id", mock)
+
+// PATCH applies tags only — every other field is ignored by the server and
+// comes back unchanged ("No updates applied"). Use Update for a full
+// replacement (response, conditions, ...).
+patched, err := client.Mocks().Patch(ctx, "mock-id", map[string]any{"tags": []string{"users"}})
+
 err := client.Mocks().Delete(ctx, "mock-id")
 err := client.Mocks().Restore(ctx, "mock-id")
 err := client.Mocks().Purge(ctx, "mock-id")
