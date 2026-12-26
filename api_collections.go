@@ -5,6 +5,7 @@ package mockarty
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 
 	"github.com/mockarty/go-sdk/dto"
@@ -97,20 +98,78 @@ func (a *CollectionAPI) Get(ctx context.Context, id string) (*Collection, error)
 	return &col, nil
 }
 
+// RunAgainstMocks is the only value accepted by WithRunAgainst: the
+// collection's HTTP requests are sent to Mockarty's own mocks instead of the
+// saved request URLs.
+const RunAgainstMocks = "mocks"
+
+// CollectionExecuteOption tunes a single Execute / ExecuteMultiple call.
+type CollectionExecuteOption func(*collectionExecuteOptions)
+
+type collectionExecuteOptions struct {
+	runAgainstSet bool
+	runAgainst    string
+}
+
+// WithRunAgainst opts a collection execution into a specific target. The only
+// accepted value is RunAgainstMocks ("mocks"); any other value is rejected
+// client-side before a request is sent. Omitting the option keeps the default
+// behaviour (run against the saved request URLs).
+func WithRunAgainst(target string) CollectionExecuteOption {
+	return func(o *collectionExecuteOptions) {
+		o.runAgainstSet = true
+		o.runAgainst = target
+	}
+}
+
+func resolveCollectionExecuteOptions(opts []CollectionExecuteOption) (collectionExecuteOptions, error) {
+	var cfg collectionExecuteOptions
+	for _, opt := range opts {
+		if opt == nil {
+			continue
+		}
+		opt(&cfg)
+	}
+	if cfg.runAgainstSet && cfg.runAgainst != RunAgainstMocks {
+		return cfg, fmt.Errorf("collections: unsupported runAgainst %q (only %q is accepted)", cfg.runAgainst, RunAgainstMocks)
+	}
+	return cfg, nil
+}
+
 // Execute runs a test collection and returns the results.
-func (a *CollectionAPI) Execute(ctx context.Context, id string) (*TestRunResult, error) {
+// Pass WithRunAgainst(RunAgainstMocks) to run against Mockarty's own mocks.
+func (a *CollectionAPI) Execute(ctx context.Context, id string, opts ...CollectionExecuteOption) (*TestRunResult, error) {
+	cfg, err := resolveCollectionExecuteOptions(opts)
+	if err != nil {
+		return nil, err
+	}
+	// Without the option the request stays body-less, exactly as before the
+	// option existed.
+	var body any
+	if cfg.runAgainstSet {
+		body = struct {
+			RunAgainst string `json:"runAgainst"`
+		}{RunAgainst: cfg.runAgainst}
+	}
+
 	var result TestRunResult
-	if err := a.client.do(ctx, "POST", "/api/v1/api-tester/collections/"+url.PathEscape(id)+"/execute", nil, &result); err != nil {
+	if err := a.client.do(ctx, "POST", "/api/v1/api-tester/collections/"+url.PathEscape(id)+"/execute", body, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
 }
 
 // ExecuteMultiple runs multiple collections and returns the combined results.
-func (a *CollectionAPI) ExecuteMultiple(ctx context.Context, ids []string) (*TestRunResult, error) {
+// Pass WithRunAgainst(RunAgainstMocks) to run against Mockarty's own mocks.
+func (a *CollectionAPI) ExecuteMultiple(ctx context.Context, ids []string, opts ...CollectionExecuteOption) (*TestRunResult, error) {
+	cfg, err := resolveCollectionExecuteOptions(opts)
+	if err != nil {
+		return nil, err
+	}
 	body := struct {
 		CollectionIDs []string `json:"collectionIds"`
-	}{CollectionIDs: ids}
+		RunAgainst    string   `json:"runAgainst,omitempty"`
+	}{CollectionIDs: ids, RunAgainst: cfg.runAgainst}
 
 	var result TestRunResult
 	if err := a.client.do(ctx, "POST", "/api/v1/api-tester/collections/execute-multiple", body, &result); err != nil {

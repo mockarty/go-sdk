@@ -152,6 +152,7 @@ err := client.Health().Ready(ctx)
 ```go
 collections, err := client.Collections().List(ctx)
 result, err := client.Collections().Execute(ctx, "collection-id")
+result, err = client.Collections().Execute(ctx, "collection-id", mockarty.WithRunAgainst(mockarty.RunAgainstMocks)) // run against Mockarty's own mocks (also accepted by ExecuteMultiple)
 
 task, err := client.Perf().Run(ctx, &mockarty.PerfConfig{...})
 err := client.Perf().Stop(ctx, "task-id")
