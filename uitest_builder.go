@@ -3,7 +3,10 @@
 
 package mockarty
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strconv"
+)
 
 // UIAction is one recorded UI step in a UITest. It mirrors the server's
 // uirecorder.RecordedAction wire shape so a UITest built here (or emitted by
@@ -33,6 +36,7 @@ type UIAction struct {
 type UITest struct {
 	name     string
 	platform string
+	appID    string
 	startURL string
 	actions  []UIAction
 }
@@ -44,6 +48,9 @@ func NewUITest(name string) *UITest {
 
 // Platform sets the target platform ("web", "android", "ios"). Default "web".
 func (t *UITest) Platform(p string) *UITest { t.platform = p; return t }
+
+// AppID selects the installed package for an Android test.
+func (t *UITest) AppID(id string) *UITest { t.appID = id; return t }
 
 // StartURL sets an explicit start URL (otherwise the first Navigate wins).
 func (t *UITest) StartURL(u string) *UITest { t.startURL = u; return t }
@@ -95,6 +102,27 @@ func (t *UITest) Uncheck(sel string) *UITest { return t.add(UIAction{Type: "unch
 func (t *UITest) Clear(sel string) *UITest   { return t.add(UIAction{Type: "clear", Selector: sel}) }
 func (t *UITest) ScrollIntoView(sel string) *UITest {
 	return t.add(UIAction{Type: "scrollIntoView", Selector: sel})
+}
+
+// ScrollTo restores an absolute document offset in CSS pixels.
+func (t *UITest) ScrollTo(x, y float64) *UITest {
+	return t.Action("scroll", "", "").Extra("x", strconv.FormatFloat(x, 'f', -1, 64)).Extra("y", strconv.FormatFloat(y, 'f', -1, 64))
+}
+
+// Scroll reveals content in the given direction on a mobile device.
+func (t *UITest) Scroll(direction string) *UITest {
+	return t.Action("scroll", "", "").Extra("direction", direction)
+}
+
+// Swipe moves a finger between two device-pixel coordinates in durationMs.
+func (t *UITest) Swipe(x1, y1, x2, y2, durationMs int) *UITest {
+	return t.Action("swipe", "", "").Extra("x1", itoa(x1)).Extra("y1", itoa(y1)).
+		Extra("x2", itoa(x2)).Extra("y2", itoa(y2)).Extra("durationMs", itoa(durationMs))
+}
+
+// SwipeDirection moves a finger across the central band of the device.
+func (t *UITest) SwipeDirection(direction string) *UITest {
+	return t.Action("swipe", "", "").Extra("direction", direction)
 }
 
 // Fill sets an input's value in one shot; Type presses keys one by one.
@@ -180,6 +208,38 @@ func (t *UITest) Actions() []UIAction {
 	return out
 }
 
+// The public UIAction.Extras map stays string-valued for compatibility.
+// Coordinates and durations are JSON numbers on the runner wire.
+type wireUIAction struct {
+	UIAction
+	Extras map[string]any `json:"extras,omitempty"`
+	Key    string         `json:"key,omitempty"`
+	URL    string         `json:"url,omitempty"`
+}
+
+func (a UIAction) wire() wireUIAction {
+	step := wireUIAction{UIAction: a}
+	switch a.Type {
+	case "press":
+		step.Key = a.Value
+	case "navigate":
+		step.URL = a.Value
+	}
+	if len(a.Extras) > 0 {
+		step.Extras = make(map[string]any, len(a.Extras))
+		for key, value := range a.Extras {
+			step.Extras[key] = value
+			if a.Type == "swipe" || a.Type == "scroll" {
+				switch key {
+				case "x", "y", "x1", "y1", "x2", "y2", "durationMs":
+					step.Extras[key] = json.Number(value)
+				}
+			}
+		}
+	}
+	return step
+}
+
 // wirePayload builds the create-request wire shape
 // ({name, platform, startUrl, actions[]}) for POST /api/v1/ui-tests.
 func (t *UITest) wirePayload() map[string]any {
@@ -192,12 +252,20 @@ func (t *UITest) wirePayload() map[string]any {
 			}
 		}
 	}
-	return map[string]any{
+	steps := make([]wireUIAction, len(t.actions))
+	for i, a := range t.actions {
+		steps[i] = a.wire()
+	}
+	body := map[string]any{
 		"name":     t.name,
 		"platform": t.platform,
 		"startUrl": start,
-		"actions":  t.actions,
+		"actions":  steps,
 	}
+	if t.appID != "" {
+		body["appId"] = t.appID
+	}
+	return body
 }
 
 // ToJSON serializes the UITest to the create-request wire shape for
