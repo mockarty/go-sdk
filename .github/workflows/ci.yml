@@ -12,13 +12,22 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        go-version: ['1.21', '1.22', '1.23']
+        go-version: ['1.25.x', '1.26.x', '1.27.x']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ matrix.go-version }}
-      - run: go build ./...
+      - run: go build -mod=readonly ./...
+      # ./... skips standalone modules under examples/.
+      - name: Build each standalone example with its committed checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' mod; do
+            echo "Building ${mod%/*}"
+            (cd "${mod%/*}" && GOWORK=off go build -mod=readonly -o /dev/null ./...)
+          done < <(git ls-files -z 'examples/*/go.mod')
       - run: go test -race ./...
       - run: go vet ./...
 

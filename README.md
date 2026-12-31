@@ -19,7 +19,7 @@
 go get github.com/mockarty/go-sdk
 ```
 
-**Requirements:** Go 1.21+ | Zero external dependencies (stdlib only)
+Use **Go 1.25 or later**. Go downloads the SDK dependencies listed in [go.mod](./go.mod).
 
 ## Quick Start
 
