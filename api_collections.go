@@ -159,7 +159,9 @@ func (a *CollectionAPI) Execute(ctx context.Context, id string, opts ...Collecti
 	return &result, nil
 }
 
-// ExecuteMultiple runs multiple collections and returns the combined results.
+// ExecuteMultiple queues a combined run of multiple collections.
+// The admin answers 202 with the queued run (ID set, Status "queued");
+// poll TestRuns().Get(ctx, result.ID) until the run leaves queued/running.
 // Pass WithRunAgainst(RunAgainstMocks) to run against Mockarty's own mocks.
 func (a *CollectionAPI) ExecuteMultiple(ctx context.Context, ids []string, opts ...CollectionExecuteOption) (*TestRunResult, error) {
 	cfg, err := resolveCollectionExecuteOptions(opts)

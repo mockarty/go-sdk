@@ -164,8 +164,21 @@ func main() {
 		if err != nil {
 			fmt.Printf("Multi-execution returned error: %v\n", err)
 		} else {
-			fmt.Printf("Combined result: %d total, %d passed, %d failed\n",
-				result.TotalTests, result.PassedTests, result.FailedTests)
+			// execute-multiple queues the combined run and answers 202 with
+			// {id, status: "queued"} — poll TestRuns().Get for the final state.
+			fmt.Printf("Queued run: %s (status=%s)\n", result.ID, result.Status)
+			status := result.Status
+			deadline := time.Now().Add(60 * time.Second)
+			for (status == "queued" || status == "running") && time.Now().Before(deadline) {
+				time.Sleep(time.Second)
+				run, getErr := client.TestRuns().Get(ctx, result.ID)
+				if getErr != nil {
+					fmt.Printf("TestRuns.Get returned error: %v\n", getErr)
+					break
+				}
+				status = run.Status
+			}
+			fmt.Printf("Final status: %s\n", status)
 		}
 	} else {
 		fmt.Println("\n--- Execute Multiple Collections ---")

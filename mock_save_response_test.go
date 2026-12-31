@@ -31,10 +31,10 @@ func TestSaveMockResponse_DecodesCanonicalWireShape(t *testing.T) {
 		t.Errorf("ID = %q; want canonical envelope id", got.ID)
 	}
 	if !got.IsNew {
-		t.Errorf("IsNew = false; want true")
+		t.Errorf("IsNew = false; want true (isNew=true means a brand-new mock was created)")
 	}
-	if !got.Overwritten {
-		t.Errorf("Overwritten mirror = false; want true (deprecated alias must equal IsNew)")
+	if got.Overwritten {
+		t.Errorf("Overwritten = true; want false (deprecated accessor is the inverse of isNew)")
 	}
 	if !got.Success {
 		t.Errorf("Success = false; want true")
@@ -58,8 +58,8 @@ func TestSaveMockResponse_AcceptsLegacyOverwrittenField(t *testing.T) {
 	if err := json.Unmarshal(payload, &got); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if !got.IsNew {
-		t.Errorf("IsNew = false; want legacy overwritten promoted to IsNew")
+	if got.IsNew {
+		t.Errorf("IsNew = true; want false (legacy overwritten=true means the record was replaced)")
 	}
 	if !got.Overwritten {
 		t.Errorf("Overwritten = false; want true")
@@ -117,16 +117,20 @@ func TestSaveMockResponse_WrapperWinsOverFlat(t *testing.T) {
 	}
 }
 
-// TestSaveMockResponse_NewIsFalse confirms a non-overwrite save sets the
-// flag to false on both accessors (regression guard against constant-true).
-func TestSaveMockResponse_NewIsFalse(t *testing.T) {
+// TestSaveMockResponse_IsNewFalseMeansOverwrite confirms isNew=false (the
+// server replaced an existing mock with this id) surfaces IsNew=false and
+// the deprecated inverse Overwritten=true.
+func TestSaveMockResponse_IsNewFalseMeansOverwrite(t *testing.T) {
 	payload := []byte(`{"mock":{},"isNew":false}`)
 	var got SaveMockResponse
 	if err := json.Unmarshal(payload, &got); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if got.IsNew || got.Overwritten {
-		t.Errorf("IsNew=%v Overwritten=%v; want both false", got.IsNew, got.Overwritten)
+	if got.IsNew {
+		t.Errorf("IsNew = true; want false (isNew=false means the record was replaced)")
+	}
+	if !got.Overwritten {
+		t.Errorf("Overwritten = false; want true (inverse of isNew)")
 	}
 }
 

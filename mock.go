@@ -529,43 +529,58 @@ type Mock struct {
 // UnmarshalJSON reads the "mock" wrapper when present and otherwise
 // reconstructs Mock from the top-level fields, so it decodes both shapes.
 //
-// The server's `isNew` field is semantically "was overwrite" — it's
-// true when an existing mock with the same id was replaced. The legacy
-// field name `overwritten` was never emitted by the server (carried
-// over from an internal draft model), so older SDKs silently observed
-// `false` for genuine overwrites. We bind to `isNew` as the canonical
-// wire name and surface both `IsNew` and `Overwritten` as accessors so
-// existing call sites keep compiling. The full envelope (id, success,
+// The server's `isNew` field is true when the call created a brand-new
+// mock and false when it replaced an existing mock with the same id (admin
+// node fix MOCK-41, 2026-07-13 — the wire name is historical, the meaning is
+// "is a new record"). The deprecated `Overwritten` accessor is its inverse
+// (true = an existing mock was replaced); it is kept so existing call sites
+// that read "was overwrite" keep compiling with the right value. The legacy
+// `overwritten` wire key (never emitted by the admin) is still accepted and
+// read directly as the "was overwrite" flag. The full envelope (id, success,
 // message) is exposed too so callers can correlate by id.
 type SaveMockResponse struct {
 	Mock    Mock   `json:"mock"`
 	ID      string `json:"id,omitempty"`
 	Message string `json:"message,omitempty"`
-	IsNew   bool   `json:"isNew"`
-	// Overwritten is a deprecated alias for IsNew — kept for back-compat
-	// with code that read the old field name. Always equals IsNew after
-	// UnmarshalJSON.
+	// IsNew mirrors the server's `isNew` wire field: true when a brand-new
+	// mock was created, false when an existing mock with the same id was
+	// replaced.
+	IsNew bool `json:"isNew"`
+	// Overwritten is the deprecated inverse of IsNew: true when an existing
+	// mock was replaced. Always equals !IsNew when the wire carries `isNew`;
+	// a legacy server sending only `overwritten` is read directly.
 	Overwritten bool `json:"-"`
 	Success     bool `json:"success,omitempty"`
 }
 
-// UnmarshalJSON propagates IsNew into the deprecated Overwritten field
-// AND accepts the legacy `"overwritten"` wire shape so a downgraded
-// server (still emitting the old key) is decoded correctly.
+// UnmarshalJSON derives the deprecated Overwritten field from the canonical
+// `isNew` wire field (Overwritten = !IsNew) AND accepts the legacy
+// `"overwritten"` wire shape (never emitted by the admin) so a downgraded
+// server is decoded correctly.
 func (s *SaveMockResponse) UnmarshalJSON(data []byte) error {
 	type alias SaveMockResponse
 	var aux struct {
 		alias
+		IsNewWire         *bool `json:"isNew,omitempty"`
 		LegacyOverwritten *bool `json:"overwritten,omitempty"`
 	}
 	if err := json.Unmarshal(data, &aux); err != nil {
 		return err
 	}
 	*s = SaveMockResponse(aux.alias)
-	if aux.LegacyOverwritten != nil && !s.IsNew {
-		s.IsNew = *aux.LegacyOverwritten
+	switch {
+	case aux.IsNewWire != nil:
+		// Canonical wire field: true = a brand-new mock was created,
+		// false = an existing mock with the same id was replaced.
+		s.IsNew = *aux.IsNewWire
+		s.Overwritten = !s.IsNew
+	case aux.LegacyOverwritten != nil:
+		// Legacy draft key: its value is the "was overwrite" flag directly.
+		s.Overwritten = *aux.LegacyOverwritten
+		s.IsNew = !s.Overwritten
+	default:
+		s.Overwritten = false
 	}
-	s.Overwritten = s.IsNew
 	// G2 flat-shape fallback (2026-06-21): when the server omits the
 	// deprecated "mock" wrapper (flat-only response), the mock's fields sit at
 	// the top level alongside the envelope keys. Decode them directly into
