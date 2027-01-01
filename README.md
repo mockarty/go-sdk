@@ -16,10 +16,10 @@
 ## Installation
 
 ```bash
-go get github.com/mockarty/go-sdk
+go get github.com/mockarty/go-sdk@v0.4.0-rc1
 ```
 
-Use **Go 1.25 or later**. Go downloads the SDK dependencies listed in [go.mod](./go.mod).
+This command pins the published 0.4 preview. Use **Go 1.25 or later**. Go downloads the SDK dependencies listed in [go.mod](./go.mod).
 
 ## Quick Start
 
@@ -316,6 +316,11 @@ protocol, options, classification rules, troubleshooting):
 
 ## Testing Helpers
 
+Create a dedicated `test-ns` Space before running this example. In
+`v0.4.0-rc1`, `SetupNamespaceT` can delete other mocks in that Space on
+cleanup. The example uses `CreateMockT` with a unique ID to remove only
+the mock created by this test.
+
 ```go
 func TestUserAPI(t *testing.T) {
     client := mockarty.NewClient("http://localhost:5770",
@@ -323,9 +328,6 @@ func TestUserAPI(t *testing.T) {
         mockarty.WithNamespace("test-ns"),
     )
 
-    // Use a dedicated Space. SetupNamespaceT needs permission to create it.
-    // Only CreateMockT tracks the mock ID and removes that mock on cleanup.
-    client.SetupNamespaceT(t, "test-ns")
     id := "test-" + uuid.NewString() // github.com/google/uuid
     mock := client.CreateMockT(t, mockarty.NewMockBuilder().
         ID(id).
