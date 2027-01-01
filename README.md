@@ -316,10 +316,11 @@ protocol, options, classification rules, troubleshooting):
 
 ## Testing Helpers
 
-Create a dedicated `test-ns` Space before running this example. In
-`v0.4.0-rc1`, `SetupNamespaceT` can delete other mocks in that Space on
-cleanup. The example uses `CreateMockT` with a unique ID to remove only
-the mock created by this test.
+Create a dedicated `test-ns` Space before running this example. In Go SDK
+0.4.0, `SetupNamespaceT` creates the Space if needed and leaves existing
+mocks intact. Upgrade from `v0.4.0-rc1` before using the helper in a shared
+Space because that version could delete other mocks during cleanup.
+Use `CreateMockT` with a unique ID to remove only the mock created by the test.
 
 ```go
 func TestUserAPI(t *testing.T) {
