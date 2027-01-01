@@ -16,10 +16,10 @@
 ## Installation
 
 ```bash
-go get github.com/mockarty/go-sdk@v0.4.0-rc1
+go get github.com/mockarty/go-sdk@v0.4.0
 ```
 
-This command pins the published 0.4 preview. Use **Go 1.25 or later**. Go downloads the SDK dependencies listed in [go.mod](./go.mod).
+Use **Go 1.25 or later**. Go downloads the SDK dependencies listed in [go.mod](./go.mod).
 
 ## Quick Start
 
